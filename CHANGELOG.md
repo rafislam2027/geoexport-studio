@@ -1,0 +1,15 @@
+# Changelog
+
+## 2.0.0
+- Renamed Categorized GIS Exporter to GeoExport Studio; author MD.Rafiul islam.
+- Universal point, line and polygon support; multiple layers and category fields.
+- Attribute expressions, selected features, map extent, validity policies.
+- Optional dissolve, per-field aggregation, line merge and singlepart output.
+- Stable category colors, palettes, fixed color and matching existing color reuse.
+- Preserved geodesic source line totals; geometry statistics and output CRS control.
+- KML/KMZ folders, GPKG styles, GeoJSON, XLSX and DXF in addition to legacy formats.
+- Category-wise batch export, background tasks, cancellation, preview, presets and safe output publication.
+- English documentation, GPL license, smoke tests, example dataset and icon.
+
+## Legacy 1.4
+Line-only categorization, mode dissolve, length calculation and KML/GPKG/SHP/CSV export. The supplied archive's internal metadata reported 1.3.0.
