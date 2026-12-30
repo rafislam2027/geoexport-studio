@@ -3,7 +3,7 @@ name=GeoExport Studio
 qgisMinimumVersion=3.40
 qgisMaximumVersion=3.99
 description=Categorize, dissolve, style and export vector layers through one flexible workflow.
-version=2.0.0
+version=2.0.1
 author=MD.Rafiul islam
 email=realrafi1998@gmail.com
 about=GeoExport Studio combines multi-field vector categorization, dynamic feature filtering, customizable dissolve aggregation, geometry statistics, deterministic styling and background export. Supports points, lines and polygons; KML, KMZ, GeoPackage, Shapefile, CSV, GeoJSON, XLSX and DXF. Includes category-aware batch export, reusable presets and hierarchical KML/KMZ folders. No external Python packages or API keys are required. Tested on QGIS 3.40.6 on Linux. XLSX is attribute-only; DXF is geometry-only; Shapefile format limits apply. See README for details.
@@ -16,4 +16,5 @@ hasProcessingProvider=False
 homepage=https://github.com/rafislam2027/geoexport-studio
 tracker=https://github.com/rafislam2027/geoexport-studio/issues
 repository=https://github.com/rafislam2027/geoexport-studio
-changelog=2.0.0 - Universal geometry support, multi-field categorization, aggregation, filtering, statistics, batch export, deterministic colors, KMZ, GeoJSON, XLSX, DXF, presets and background tasks.
+changelog=2.0.1 - Security hardening: safe Qt XML streaming, literal KML descriptions, SHA-256 batch identifiers, safe test validation.
+    2.0.0 - Universal geometry support, multi-field categorization, aggregation, filtering, statistics, batch export, deterministic colors, KMZ, GeoJSON, XLSX, DXF, presets and background tasks.

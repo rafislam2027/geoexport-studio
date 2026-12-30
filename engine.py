@@ -11,9 +11,9 @@ import tempfile
 import zipfile
 from collections import Counter, OrderedDict
 from pathlib import Path
-from xml.etree.ElementTree import Element, SubElement, ElementTree
+from html import escape as escape_html
 
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QByteArray, QXmlStreamWriter, QVariant
 from qgis.PyQt.QtGui import QColor
 from qgis.core import (
     NULL, QgsCategorizedSymbolRenderer, QgsCoordinateReferenceSystem,
@@ -174,82 +174,127 @@ def kml_color(c, opacity=100):
 def coord(p):
     return ','.join(f'{x:.8f}' for x in p[:3])
 
-def kml_geometry(parent, geometry):
+def kml_geometry(writer, geometry):
+    """Write geometry using Qt's XML stream API; never parse XML input."""
     typ, coords = geometry['type'], geometry.get('coordinates')
     if typ == 'Point':
-        SubElement(SubElement(parent,'Point'),'coordinates').text = coord(coords)
+        writer.writeStartElement('Point')
+        writer.writeTextElement('coordinates', coord(coords))
     elif typ == 'LineString':
-        el = SubElement(parent,'LineString')
-        SubElement(el,'tessellate').text='1'
-        SubElement(el,'coordinates').text=' '.join(map(coord,coords))
+        writer.writeStartElement('LineString')
+        writer.writeTextElement('tessellate', '1')
+        writer.writeTextElement('coordinates', ' '.join(map(coord, coords)))
     elif typ == 'Polygon':
-        el = SubElement(parent,'Polygon')
-        SubElement(el,'tessellate').text='1'
+        writer.writeStartElement('Polygon')
+        writer.writeTextElement('tessellate', '1')
         for i, ring in enumerate(coords):
-            boundary=SubElement(el,'outerBoundaryIs' if i==0 else 'innerBoundaryIs')
-            SubElement(SubElement(boundary,'LinearRing'),'coordinates').text=' '.join(map(coord,ring))
+            writer.writeStartElement('outerBoundaryIs' if i == 0 else 'innerBoundaryIs')
+            writer.writeStartElement('LinearRing')
+            writer.writeTextElement('coordinates', ' '.join(map(coord, ring)))
+            writer.writeEndElement()
+            writer.writeEndElement()
     elif typ.startswith('Multi'):
-        el=SubElement(parent,'MultiGeometry')
+        writer.writeStartElement('MultiGeometry')
         for c in coords:
-            kml_geometry(el,{'type':typ[5:],'coordinates':c})
+            kml_geometry(writer, {'type': typ[5:], 'coordinates': c})
     elif typ == 'GeometryCollection':
-        el=SubElement(parent,'MultiGeometry')
+        writer.writeStartElement('MultiGeometry')
         for sub in geometry['geometries']:
-            kml_geometry(el,sub)
+            kml_geometry(writer, sub)
     else:
-        raise ValueError('Unsupported KML geometry: '+typ)
+        raise ValueError('Unsupported KML geometry: ' + typ)
+    writer.writeEndElement()
+
 
 def write_kml(path, title, records, cfg, existing, crs, context, cancel, folders=True):
-    root=Element('kml',xmlns='http://www.opengis.net/kml/2.2')
-    doc=SubElement(root,'Document')
-    SubElement(doc,'name').text=xml_text(title)
-    styles={}
-    parents={():doc}
-    tr=QgsCoordinateTransform(crs,QgsCoordinateReferenceSystem('EPSG:4326'),context)
+    """Generate KML without using XML parsers, dynamic imports, or raw XML interpolation."""
+    payload = QByteArray()
+    writer = QXmlStreamWriter(payload)
+    writer.writeStartDocument()
+    writer.writeStartElement('kml')
+    writer.writeDefaultNamespace('http://www.opengis.net/kml/2.2')
+    writer.writeStartElement('Document')
+    writer.writeTextElement('name', xml_text(title))
+    styles = {}
+    tr = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem('EPSG:4326'), context)
     for key in dict.fromkeys(rec['key'] for rec in records):
         cancel()
-        if key not in styles:
-            c=color_for(key,cfg,existing)
-            sid='style_'+str(len(styles))
-            st=SubElement(doc,'Style',id=sid)
-            line=SubElement(st,'LineStyle')
-            SubElement(line,'color').text=kml_color(c)
-            SubElement(line,'width').text=str(cfg['width'])
-            poly=SubElement(st,'PolyStyle')
-            SubElement(poly,'color').text=kml_color(c,cfg['opacity'])
-            icon=SubElement(st,'IconStyle')
-            SubElement(icon,'color').text=kml_color(c)
-            SubElement(icon,'scale').text=str(cfg['size']/3)
-            styles[key]=sid
-    for rec in records:
+        c = color_for(key, cfg, existing)
+        sid = 'style_' + str(len(styles))
+        writer.writeStartElement('Style')
+        writer.writeAttribute('id', sid)
+        writer.writeStartElement('IconStyle')
+        writer.writeTextElement('color', kml_color(c))
+        writer.writeTextElement('scale', str(cfg['size'] / 3))
+        writer.writeEndElement()
+        writer.writeStartElement('LineStyle')
+        writer.writeTextElement('color', kml_color(c))
+        writer.writeTextElement('width', str(cfg['width']))
+        writer.writeEndElement()
+        writer.writeStartElement('PolyStyle')
+        writer.writeTextElement('color', kml_color(c, cfg['opacity']))
+        writer.writeEndElement()
+        writer.writeEndElement()
+        styles[key] = sid
+
+    def placemark(rec):
         cancel()
-        key=rec['key']
-        parent=doc
-        if folders:
-            for i in range(1,len(key)+1):
-                prefix=key[:i]
-                if prefix not in parents:
-                    folder=SubElement(parent,'Folder')
-                    SubElement(folder,'name').text=xml_text(cfg['categories'][i-1]+': '+key_label(prefix[-1:]))
-                    parents[prefix]=folder
-                parent=parents[prefix]
-        pm=SubElement(parent,'Placemark')
-        SubElement(pm,'name').text=xml_text(rec['name'])
+        writer.writeStartElement('Placemark')
+        writer.writeTextElement('name', xml_text(rec['name']))
         if rec['description'] is not None:
-            SubElement(pm,'description').text=xml_text(rec['description'])
-        SubElement(pm,'styleUrl').text='#'+styles[key]
-        ext=SubElement(pm,'ExtendedData')
-        for name,value in rec['attrs'].items():
-            SubElement(SubElement(ext,'Data',name=xml_text(name)),'value').text=xml_text(value)
-        gg=QgsGeometry(rec['geom'])
+            # KML viewers may interpret description as HTML. Treat attributes as
+            # literal text, not user-supplied markup or executable HTML.
+            writer.writeTextElement('description', escape_html(xml_text(rec['description'])))
+        writer.writeTextElement('styleUrl', '#' + styles[rec['key']])
+        writer.writeStartElement('ExtendedData')
+        for name, value in rec['attrs'].items():
+            writer.writeStartElement('Data')
+            writer.writeAttribute('name', xml_text(name))
+            writer.writeTextElement('value', xml_text(value))
+            writer.writeEndElement()
+        writer.writeEndElement()
+        gg = QgsGeometry(rec['geom'])
         gg.transform(tr)
-        kml_geometry(pm,json.loads(gg.asJson(8)))
-    data=__import__('xml.etree.ElementTree',fromlist=['tostring']).tostring(root,encoding='utf-8',xml_declaration=True)
-    if path.suffix.lower()=='.kmz':
-        with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('doc.kml',data)
+        kml_geometry(writer, json.loads(gg.asJson(8)))
+        writer.writeEndElement()
+
+    # Build a category tree so a folder is emitted exactly once, even when
+    # different source groups with the same prefix are non-contiguous.
+    if folders:
+        tree = {'children': {}, 'records': []}
+        for rec in records:
+            cancel()
+            node = tree
+            for item in rec['key']:
+                node = node['children'].setdefault(item, {'children': {}, 'records': []})
+            node['records'].append(rec)
+
+        def emit_node(node, depth):
+            for rec in node['records']:
+                placemark(rec)
+            for item, child in node['children'].items():
+                cancel()
+                writer.writeStartElement('Folder')
+                writer.writeTextElement('name', xml_text(cfg['categories'][depth] + ': ' + key_label((item,))))
+                emit_node(child, depth + 1)
+                writer.writeEndElement()
+
+        emit_node(tree, 0)
+    else:
+        for rec in records:
+            placemark(rec)
+    writer.writeEndElement()  # Document
+    writer.writeEndElement()  # kml
+    writer.writeEndDocument()
+    if writer.hasError():
+        raise RuntimeError('Could not generate valid KML.')
+    data = bytes(payload)
+    if path.suffix.lower() == '.kmz':
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('doc.kml', data)
     else:
         path.write_bytes(data)
+
 
 class Cancelled(Exception):
     pass
@@ -448,11 +493,11 @@ class ExportTask(QgsTask):
                 layername=safe_name(snap['name'])+'_'+snap['id'][-8:]
                 if cfg['batch'] and cfg['hierarchy']:
                     folder=staging/layername
-                    for item in k: folder=folder/(safe_name(key_label((item,)))+'_'+hashlib.sha1(key_id((item,)).encode()).hexdigest()[:7])
+                    for item in k: folder=folder/(safe_name(key_label((item,)))+'_'+hashlib.sha256(key_id((item,)).encode()).hexdigest()[:12])
                     folder.mkdir(parents=True,exist_ok=True)
                     path=folder/('export'+ext)
                 else:
-                    name=layername+('_'+safe_name(key_label(k))+'_'+hashlib.sha1(key_id(k).encode()).hexdigest()[:8] if cfg['batch'] else '')
+                    name=layername+('_'+safe_name(key_label(k))+'_'+hashlib.sha256(key_id(k).encode()).hexdigest()[:12] if cfg['batch'] else '')
                     path=staging/(name+ext)
             else:
                 path=staging/self.output.name

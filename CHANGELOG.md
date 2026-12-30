@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+- Replaced XML tree construction and dynamic XML imports with Qt XML streaming.
+- Escapes description fields as literal text for HTML-capable KML viewers.
+- Replaced SHA-1 category filename suffixes with 12-character SHA-256 suffixes.
+- Updated KML tests to inspect Qt XML tokens and reject DTD/entity references.
+- Added regression tests for XML tag injection, folder grouping and batch hashes.
+- No new dependencies; all eight existing export formats and prior workflows remain supported.
+
 ## 2.0.0
 - Renamed Categorized GIS Exporter to GeoExport Studio; author MD.Rafiul islam.
 - Universal point, line and polygon support; multiple layers and category fields.

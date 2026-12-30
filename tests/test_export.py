@@ -6,9 +6,8 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from qgis.core import *
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QByteArray, QXmlStreamReader, QVariant
 from geoexport_studio.engine import *
 from geoexport_studio.plugin import ExportDialog
 
@@ -34,6 +33,22 @@ def config(**overrides):
     c.update(overrides); return c
 def snap(layer, selected=None):
     return dict(id=layer.id(),name=layer.name(),source=QgsVectorLayerFeatureSource(layer),fields=layer.fields(),crs=layer.crs(),wkb=layer.wkbType(),request=QgsFeatureRequest(),selected=selected,colors={})
+def kml_elements(data):
+    """Inspect test-generated KML with Qt; reject all DTD and entity tokens."""
+    reader = QXmlStreamReader(QByteArray(data))
+    if hasattr(reader, 'setEntityExpansionLimit'):
+        reader.setEntityExpansionLimit(1024)
+    names = []
+    while not reader.atEnd():
+        token = reader.readNext()
+        if token in (QXmlStreamReader.DTD, QXmlStreamReader.EntityReference):
+            raise ValueError('DTD and entity references are not allowed.')
+        if reader.isStartElement():
+            names.append(str(reader.name()))
+    if reader.hasError():
+        raise ValueError(reader.errorString())
+    return names
+
 class Tests(unittest.TestCase):
     def test_all_formats(self):
         for fmt in FORMATS:
@@ -41,14 +56,51 @@ class Tests(unittest.TestCase):
                 l=layer_for('LineString'); path=Path(d)/('out'+FORMATS[fmt][0]); t=ExportTask([snap(l)],config(format=fmt),CONTEXT,path)
                 self.assertTrue(t.run(),t.error); self.assertTrue(path.exists()); self.assertEqual(t.result[0]['output'],2)
                 if fmt=='KMZ':
-                    with zipfile.ZipFile(path) as z: self.assertIn('doc.kml',z.namelist()); ET.fromstring(z.read('doc.kml'))
+                    with zipfile.ZipFile(path) as z: self.assertIn('doc.kml',z.namelist()); self.assertEqual(kml_elements(z.read('doc.kml')).count('Placemark'),2)
                 elif fmt=='KML':
-                    root=ET.parse(path); self.assertEqual(len(root.findall('.//{*}Placemark')),2)
+                    self.assertEqual(kml_elements(path.read_bytes()).count('Placemark'),2)
                 elif fmt=='CSV':
                     with path.open(encoding='utf-8-sig') as fp:
                         rows=list(csv.DictReader(fp)); self.assertEqual(float(rows[0]['value']),3); self.assertAlmostEqual(float(rows[0]['length_km']),0.2,places=3); self.assertAlmostEqual(float(rows[0]['dissolved_length_km']),0.1,places=3)
                 elif fmt not in ('DXF','Excel (XLSX)'):
                     out=QgsVectorLayer(str(path),'result','ogr'); self.assertTrue(out.isValid()); self.assertEqual(out.featureCount(),2)
+    def test_kml_safe_text_and_folders(self):
+        with tempfile.TemporaryDirectory() as d:
+            layer = layer_for('LineString')
+            features = list(layer.getFeatures())
+            layer.dataProvider().changeAttributeValues({
+                features[0].id(): {0: '<script>alert(1)</script> & "text"', 1: 'North'},
+                features[1].id(): {0: 'C', 1: 'South'},
+                features[2].id(): {0: 'B', 1: 'North'},
+            })
+            path = Path(d) / 'safe.kml'
+            task = ExportTask([snap(layer)], config(dissolve=False, description='group'), CONTEXT, path)
+            self.assertTrue(task.run(), task.error)
+            data = path.read_bytes()
+            elements = kml_elements(data)
+            self.assertEqual(elements.count('Placemark'), 3)
+            self.assertEqual(elements.count('Folder'), 5)
+            self.assertEqual(elements.count('Style'), 3)
+            self.assertIn(b'&lt;script&gt;', data)
+            self.assertIn(b'&amp;lt;script&amp;gt;', data)
+            self.assertNotIn(b'<script>', data)
+            self.assertNotIn('script', elements)
+
+    def test_xml_dtd_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'DTD'):
+            kml_elements(b'<!DOCTYPE kml [<!ENTITY sample "test">]><kml>&sample;</kml>')
+
+    def test_batch_hash(self):
+        with tempfile.TemporaryDirectory() as d:
+            layer = layer_for('LineString')
+            path = Path(d) / 'batch'
+            task = ExportTask([snap(layer)], config(format='KMZ', batch=True), CONTEXT, path)
+            self.assertTrue(task.run(), task.error)
+            files = list(path.glob('*.kmz'))
+            self.assertEqual(len(files), 2)
+            for f in files:
+                self.assertRegex(f.stem, r'_[0-9a-f]{12}$')
+
     def test_point_polygon(self):
         for typ in ('Point','Polygon'):
             for fmt in ('KMZ','GeoPackage (GPKG)'):

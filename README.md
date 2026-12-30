@@ -1,4 +1,4 @@
-# GeoExport Studio 2.0.0
+# GeoExport Studio 2.0.1
 
 **Categorize. Dissolve. Style. Export.**
 
@@ -45,7 +45,7 @@ With several layers, the category and attribute controls show only fields that e
 | XLSX | Attribute table only | Attributes and optional geometry statistics, no geometry |
 | DXF | Geometry only; source or selected CRS | Category label supplied as CAD layer name; no full GIS attribute table or QGIS renderer |
 
-KML and KMZ use the configured width, point scale and polygon opacity with category colors. Existing QGIS colors are used only for matching single-field categorized renderers; complex symbol layers, icons, labels and rule-based renderers are not reproduced. Palette colors may repeat; stable unique colors are deterministic rather than guaranteed globally distinct. KML/KMZ do not need external icon assets. Appearance of point tint and placemark labels depends on the viewer. Split batches get safe hashed category paths; batch output includes a JSON report. Outputs and existing sidecar files are never intentionally overwritten.
+KML and KMZ use the configured width, point scale and polygon opacity with category colors. Existing QGIS colors are used only for matching single-field categorized renderers; complex symbol layers, icons, labels and rule-based renderers are not reproduced. Palette colors may repeat; stable unique colors are deterministic rather than guaranteed globally distinct. KML/KMZ do not need external icon assets. Version 2.0.1 writes XML using Qt stream serialization; descriptions are displayed as literal text rather than HTML. Batch filename and directory suffixes use SHA-256 digests (12 hexadecimal characters), so the generated names may differ from 2.0.0. Appearance of point tint and placemark labels depends on the viewer. Split batches get safe hashed category paths; batch output includes a JSON report. Outputs and existing sidecar files are never intentionally overwritten.
 
 ## Dissolve and aggregation
 
@@ -94,6 +94,6 @@ Before publishing:
 - Run manual installation and usage testing on Windows and macOS and additional QGIS versions. Update the compatibility range only after verification.
 - Upload the installable ZIP to the QGIS Plugin Repository: https://plugins.qgis.org/. Follow https://plugins.qgis.org/docs/publish and https://plugins.qgis.org/docs/approval.
 
-Processing Toolbox algorithms, full source renderer reproduction, per-category manual color overrides and multilingual strings are future enhancements, not claimed in 2.0.0.
+Processing Toolbox algorithms, full source renderer reproduction, per-category manual color overrides and multilingual strings are future enhancements, not claimed in 2.0.1.
 
 Copyright (c) 2026 MD.Rafiul islam. Distributed under GPL-2.0-or-later, without warranty. See LICENSE.

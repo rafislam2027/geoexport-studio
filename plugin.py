@@ -58,7 +58,7 @@ class ExportDialog(QDialog):
         self.iface=iface
         self.task=None
         self.color='#1768ac'
-        self.setWindowTitle('GeoExport Studio 2.0.0')
+        self.setWindowTitle('GeoExport Studio 2.0.1')
         self.setWindowIcon(QIcon(str(ROOT/'icon.svg')))
         self.resize(740,670)
         self.setMinimumSize(620,550)
