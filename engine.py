@@ -13,10 +13,10 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 from html import escape as escape_html
 
-from qgis.PyQt.QtCore import QByteArray, QXmlStreamWriter, QVariant
+from qgis.PyQt.QtCore import QByteArray, QMetaType, QXmlStreamWriter
 from qgis.PyQt.QtGui import QColor
 from qgis.core import (
-    NULL, QgsCategorizedSymbolRenderer, QgsCoordinateReferenceSystem,
+    Qgis, NULL, QgsCategorizedSymbolRenderer, QgsCoordinateReferenceSystem,
     QgsCoordinateTransform, QgsDistanceArea, QgsFeature, QgsFeatureRequest,
     QgsField, QgsGeometry, QgsRendererCategory, QgsSymbol, QgsVectorFileWriter,
     QgsVectorLayer, QgsWkbTypes, QgsTask, QgsVariantUtils,
@@ -106,11 +106,11 @@ def unique_field(name, used):
 def make_symbol(geom_type, color, cfg):
     symbol = QgsSymbol.defaultSymbol(geom_type)
     symbol.setColor(color)
-    if geom_type == QgsWkbTypes.LineGeometry:
+    if geom_type == Qgis.GeometryType.Line:
         symbol.setWidth(cfg['width'] * 0.264583)
-    elif geom_type == QgsWkbTypes.PointGeometry:
+    elif geom_type == Qgis.GeometryType.Point:
         symbol.setSize(cfg['size'])
-    elif geom_type == QgsWkbTypes.PolygonGeometry:
+    elif geom_type == Qgis.GeometryType.Polygon:
         symbol.setOpacity(cfg['opacity'] / 100)
     return symbol
 
@@ -131,31 +131,29 @@ def measurement(crs, context, cfg):
     return da, transform
 
 def measure_geom(g, geom_type, da, transform):
-    from qgis.core import QgsUnitTypes
     gg = QgsGeometry(g)
     if transform:
         gg.transform(transform)
-    if geom_type == QgsWkbTypes.LineGeometry:
-        return da.convertLengthMeasurement(da.measureLength(gg), QgsUnitTypes.DistanceMeters)
-    if geom_type == QgsWkbTypes.PolygonGeometry:
-        return da.convertAreaMeasurement(da.measureArea(gg), QgsUnitTypes.AreaSquareMeters)
+    if geom_type == Qgis.GeometryType.Line:
+        return da.convertLengthMeasurement(da.measureLength(gg), Qgis.DistanceUnit.Meters)
+    if geom_type == Qgis.GeometryType.Polygon:
+        return da.convertAreaMeasurement(da.measureArea(gg), Qgis.AreaUnit.SquareMeters)
     return 0.0
 
 def geometry_stats(g, geom_type, crs, context, da, trans, source_total, count):
-    from qgis.core import QgsUnitTypes
     result = {'source_count': count}
-    if geom_type == QgsWkbTypes.LineGeometry:
+    if geom_type == Qgis.GeometryType.Line:
         length = measure_geom(g, geom_type, da, trans)
         result.update(length_km=round(source_total/1000, 6), dissolved_length_km=round(length/1000,6),
                       overlap_length_km=round(max(0,source_total-length)/1000,6), vertex_count=sum(1 for _ in g.vertices()))
-    elif geom_type == QgsWkbTypes.PolygonGeometry:
+    elif geom_type == Qgis.GeometryType.Polygon:
         area = measure_geom(g, geom_type, da, trans)
         gg = QgsGeometry(g)
         if trans: gg.transform(trans)
-        peri = da.convertLengthMeasurement(da.measurePerimeter(gg), QgsUnitTypes.DistanceMeters)
+        peri = da.convertLengthMeasurement(da.measurePerimeter(gg), Qgis.DistanceUnit.Meters)
         result.update(area_m2=round(area,3), area_ha=round(area/10000,6), area_km2=round(area/1e6,9),
                       source_area_m2=round(source_total,3), perimeter_m=round(peri,3))
-    elif geom_type == QgsWkbTypes.PointGeometry:
+    elif geom_type == Qgis.GeometryType.Point:
         p = g.centroid().asPoint()
         transform = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem('EPSG:4326'), context)
         ll = transform.transform(p)
@@ -301,7 +299,7 @@ class Cancelled(Exception):
 
 class ExportTask(QgsTask):
     def __init__(self, snapshots, cfg, context, output, preview=False):
-        super().__init__('GeoExport Studio: '+('Preview' if preview else 'Export'), QgsTask.CanCancel)
+        super().__init__('GeoExport Studio: '+('Preview' if preview else 'Export'), QgsTask.Flag.CanCancel)
         self.snapshots=snapshots
         self.cfg=cfg
         self.context=context
@@ -372,9 +370,9 @@ class ExportTask(QgsTask):
         crs=snap['crs']
         geom_type=QgsWkbTypes.geometryType(snap['wkb'])
         # Linearize curved geometries and preserve multipart output. Z/M are intentionally flattened.
-        flat_wkb={QgsWkbTypes.PointGeometry:QgsWkbTypes.MultiPoint,
-                  QgsWkbTypes.LineGeometry:QgsWkbTypes.MultiLineString,
-                  QgsWkbTypes.PolygonGeometry:QgsWkbTypes.MultiPolygon}[geom_type]
+        flat_wkb={Qgis.GeometryType.Point:Qgis.WkbType.MultiPoint,
+                  Qgis.GeometryType.Line:Qgis.WkbType.MultiLineString,
+                  Qgis.GeometryType.Polygon:Qgis.WkbType.MultiPolygon}[geom_type]
         da,trans=measurement(crs,self.context,cfg)
         groups=OrderedDict()
         skipped=invalid=read=0
@@ -424,15 +422,15 @@ class ExportTask(QgsTask):
             sf=snap['fields'].field(name)
             field=QgsField(sf)
             if method in ('Mean','Sum'):
-                field=QgsField(name,QVariant.Double)
+                field=QgsField(name,QMetaType.Type.Double)
             elif method=='Count':
-                field=QgsField(name,QVariant.LongLong)
+                field=QgsField(name,QMetaType.Type.LongLong)
             elif method=='Unique values':
-                field=QgsField(name,QVariant.String)
+                field=QgsField(name,QMetaType.Type.QString)
             fields[name]=field
             used.add(name.casefold())
         style_field=unique_field('geo_category',used)
-        fields[style_field]=QgsField(style_field,QVariant.String)
+        fields[style_field]=QgsField(style_field,QMetaType.Type.QString)
         stats_names={}
         records=[]
         for k, items in groups.items():
@@ -444,7 +442,7 @@ class ExportTask(QgsTask):
                 g=QgsGeometry.unaryUnion([item[1] for item in part]) if cfg['dissolve'] and len(part)>1 else QgsGeometry(part[0][1])
                 if g.isEmpty() or QgsWkbTypes.geometryType(g.wkbType())!=geom_type:
                     raise ValueError('Dissolve produced an empty or incompatible geometry: '+key_label(k))
-                if cfg['merge_lines'] and geom_type==QgsWkbTypes.LineGeometry and cfg['dissolve']:
+                if cfg['merge_lines'] and geom_type==Qgis.GeometryType.Line and cfg['dissolve']:
                     g=g.mergeLines()
                 g.convertToMultiType()
                 attrs=OrderedDict()
@@ -459,7 +457,7 @@ class ExportTask(QgsTask):
                         if name not in stats_names:
                             actual=unique_field(name,used)
                             stats_names[name]=actual
-                            fields[actual]=QgsField(actual,QVariant.LongLong if isinstance(value,int) else QVariant.Double)
+                            fields[actual]=QgsField(actual,QMetaType.Type.LongLong if isinstance(value,int) else QMetaType.Type.Double)
                         attrs[stats_names[name]]=value
                 for geom in (g.asGeometryCollection() if cfg['singlepart'] and g.isMultipart() else [g]):
                     # Source counts and source length describe the dissolved group; do not duplicate on split parts.
@@ -475,7 +473,7 @@ class ExportTask(QgsTask):
                     desc=aggregate([f[df] for f in fs],'Mode') if df else None
                     records.append({'key':k,'geom':geom,'attrs':part_attrs,'name':name,'description':desc})
         summary={'layer':snap['name'],'matched':read,'categories':len(groups),'output':len(records),'skipped':skipped,'invalid':invalid,
-                 'source_measure':round(source_total,3),'measure_unit':'m' if geom_type==QgsWkbTypes.LineGeometry else ('m²' if geom_type==QgsWkbTypes.PolygonGeometry else 'n/a')}
+                 'source_measure':round(source_total,3),'measure_unit':'m' if geom_type==Qgis.GeometryType.Line else ('m²' if geom_type==Qgis.GeometryType.Polygon else 'n/a')}
         snap['style_field']=style_field
         return records,fields,summary,QgsWkbTypes.singleType(flat_wkb) if cfg['singlepart'] else flat_wkb
     def write(self,snap,records,fields,wkb,staging):
@@ -530,7 +528,7 @@ class ExportTask(QgsTask):
         # DXF is geometry-only in GDAL; use category as CAD layer name.
         dxf=driver=='DXF'
         if dxf:
-            pr.addAttributes([QgsField('Layer',QVariant.String)])
+            pr.addAttributes([QgsField('Layer',QMetaType.Type.QString)])
         else:
             pr.addAttributes(list(fields.values()))
         layer.updateFields()
@@ -558,9 +556,9 @@ class ExportTask(QgsTask):
         if driver=='GeoJSON':
             opts.layerOptions=['RFC7946=YES']
         if driver=='XLSX':
-            opts.overrideGeometryType=QgsWkbTypes.NoGeometry
+            opts.overrideGeometryType=Qgis.WkbType.NoGeometry
         result=QgsVectorFileWriter.writeAsVectorFormatV3(layer,str(path),self.context,opts)
-        if result[0]!=QgsVectorFileWriter.NoError:
+        if result[0]!=QgsVectorFileWriter.WriterError.NoError:
             raise RuntimeError('Writer failed: '+str(result))
         if self.cfg['preserve_style'] and driver in ('GPKG','GeoJSON'):
             msg,ok=layer.saveNamedStyle(str(path.with_suffix('.qml')))

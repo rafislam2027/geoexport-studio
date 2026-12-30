@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from qgis.core import *
-from qgis.PyQt.QtCore import QByteArray, QXmlStreamReader, QVariant
+from qgis.PyQt.QtCore import QByteArray, QMetaType, QXmlStreamReader
 from geoexport_studio.engine import *
 from geoexport_studio.plugin import ExportDialog
 
@@ -17,7 +17,7 @@ CONTEXT=QgsProject.instance().transformContext()
 def layer_for(kind):
     layer=QgsVectorLayer(kind+'?crs=EPSG:3857','sample','memory')
     p=layer.dataProvider()
-    p.addAttributes([QgsField('group',QVariant.String),QgsField('region',QVariant.String),QgsField('value',QVariant.Int)])
+    p.addAttributes([QgsField('group',QMetaType.Type.QString),QgsField('region',QMetaType.Type.QString),QgsField('value',QMetaType.Type.Int)])
     layer.updateFields()
     wkts={'LineString':['LINESTRING (0 0, 100 0)','LINESTRING (0 0, 100 0)','LINESTRING (100 0, 200 0)'],
           'Point':['POINT (0 0)','POINT (100 0)','POINT (200 0)'],
@@ -41,7 +41,7 @@ def kml_elements(data):
     names = []
     while not reader.atEnd():
         token = reader.readNext()
-        if token in (QXmlStreamReader.DTD, QXmlStreamReader.EntityReference):
+        if token in (QXmlStreamReader.TokenType.DTD, QXmlStreamReader.TokenType.EntityReference):
             raise ValueError('DTD and entity references are not allowed.')
         if reader.isStartElement():
             names.append(str(reader.name()))
@@ -122,7 +122,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             l=layer_for('Polygon'); path=Path(d)/'out.gpkg'; t=ExportTask([snap(l)],config(format='GeoPackage (GPKG)'),CONTEXT,path)
             loop=QEventLoop(); t.taskCompleted.connect(loop.quit); t.taskTerminated.connect(loop.quit); QTimer.singleShot(15000,loop.quit)
-            QgsApplication.taskManager().addTask(t); loop.exec_()
+            QgsApplication.taskManager().addTask(t); loop.exec()
             self.assertTrue(path.exists(),t.error)
     def test_null_and_style(self):
         with tempfile.TemporaryDirectory() as d:

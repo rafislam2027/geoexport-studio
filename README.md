@@ -1,4 +1,4 @@
-# GeoExport Studio 2.0.1
+# GeoExport Studio 2.0.2
 
 **Categorize. Dissolve. Style. Export.**
 
@@ -7,7 +7,7 @@ Contact: realrafi1998@gmail.com
 Source repository: https://github.com/rafislam2027/geoexport-studio  
 Issue tracker: https://github.com/rafislam2027/geoexport-studio/issues  
 License: GNU General Public License v2 or later (GPL-2.0-or-later)  
-QGIS: 3.40–3.x; tested with QGIS 3.40.6 (Linux, PyQGIS/Qt offscreen).  
+QGIS: 3.40–3.x; tested with QGIS 3.40.6 (Linux, PyQGIS/Qt offscreen). Version 2.0.2 migrates scoped QGIS/Qt enums toward Qt6 compatibility, but QGIS 4 runtime is not yet verified.  
 No additional Python packages, network services, accounts, or API keys.
 
 GeoExport Studio combines vector categorization, spatial aggregation, geometry statistics, styling and multi-format export. It is a general-purpose tool for vector data of any domain.
@@ -94,6 +94,6 @@ Before publishing:
 - Run manual installation and usage testing on Windows and macOS and additional QGIS versions. Update the compatibility range only after verification.
 - Upload the installable ZIP to the QGIS Plugin Repository: https://plugins.qgis.org/. Follow https://plugins.qgis.org/docs/publish and https://plugins.qgis.org/docs/approval.
 
-Processing Toolbox algorithms, full source renderer reproduction, per-category manual color overrides and multilingual strings are future enhancements, not claimed in 2.0.1.
+Processing Toolbox algorithms, full source renderer reproduction, per-category manual color overrides and multilingual strings are future enhancements, not claimed in 2.0.2.
 
 Copyright (c) 2026 MD.Rafiul islam. Distributed under GPL-2.0-or-later, without warranty. See LICENSE.

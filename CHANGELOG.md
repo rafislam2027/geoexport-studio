@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2
+- Migrated all 58 reported legacy enum and event-loop references to modern scoped QGIS/Qt APIs.
+- Uses QMetaType.Type for new field types and QtGui QAction through the QGIS compatibility shim.
+- Preserves 2.0.1 security changes and all eight export formats.
+- Tested on QGIS 3.40.6; QGIS 4 compatibility metadata remains conservative pending real QGIS 4 tests.
+
 ## 2.0.1
 - Replaced XML tree construction and dynamic XML imports with Qt XML streaming.
 - Escapes description fields as literal text for HTML-capable KML viewers.

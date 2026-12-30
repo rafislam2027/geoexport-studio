@@ -4,15 +4,15 @@ import os
 from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt, QSettings
-from qgis.PyQt.QtGui import QColor, QIcon
+from qgis.PyQt.QtGui import QAction, QColor, QIcon
 from qgis.PyQt.QtWidgets import (
-    QAction, QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QAbstractItemView, QFrame, QCheckBox, QColorDialog, QComboBox, QDialog,
     QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from qgis.core import (
-    QgsApplication, QgsCategorizedSymbolRenderer, QgsCoordinateReferenceSystem,
+    Qgis, QgsApplication, QgsCategorizedSymbolRenderer, QgsCoordinateReferenceSystem,
     QgsCoordinateTransform, QgsExpression, QgsFeatureRequest, QgsProject,
     QgsRendererCategory, QgsVectorLayer, QgsVectorLayerFeatureSource, QgsWkbTypes,
 )
@@ -37,17 +37,17 @@ def spin(lo,hi,value,suffix=''):
     return x
 
 def checked(widget):
-    return [widget.item(i).text() for i in range(widget.count()) if widget.item(i).checkState()==Qt.Checked]
+    return [widget.item(i).text() for i in range(widget.count()) if widget.item(i).checkState()==Qt.CheckState.Checked]
 
 def set_checks(widget, names):
     for i in range(widget.count()):
-        it=widget.item(i); it.setCheckState(Qt.Checked if it.text() in names else Qt.Unchecked)
+        it=widget.item(i); it.setCheckState(Qt.CheckState.Checked if it.text() in names else Qt.CheckState.Unchecked)
 
 def fill_checks(widget,names,selected):
     widget.clear()
     for name in names:
-        it=QListWidgetItem(name); it.setFlags(it.flags()|Qt.ItemIsUserCheckable)
-        it.setCheckState(Qt.Checked if name in selected else Qt.Unchecked)
+        it=QListWidgetItem(name); it.setFlags(it.flags()|Qt.ItemFlag.ItemIsUserCheckable)
+        it.setCheckState(Qt.CheckState.Checked if name in selected else Qt.CheckState.Unchecked)
         widget.addItem(it)
 def note(text):
     l=QLabel(text); l.setWordWrap(True); l.setStyleSheet('color: palette(mid);'); return l
@@ -58,7 +58,7 @@ class ExportDialog(QDialog):
         self.iface=iface
         self.task=None
         self.color='#1768ac'
-        self.setWindowTitle('GeoExport Studio 2.0.1')
+        self.setWindowTitle('GeoExport Studio 2.0.2')
         self.setWindowIcon(QIcon(str(ROOT/'icon.svg')))
         self.resize(740,670)
         self.setMinimumSize(620,550)
@@ -70,7 +70,7 @@ class ExportDialog(QDialog):
         self.tabs=QTabWidget(); root.addWidget(self.tabs,1)
         input_form=self.tab('Input')
         self.layers=QListWidget(); self.layers.setMinimumHeight(125)
-        self.layers.setSelectionMode(QAbstractItemView.NoSelection)
+        self.layers.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         input_form.addRow('Vector layers',self.layers)
         self.scope=combo(['All features','Selected features only','Current map extent'])
         input_form.addRow('Feature scope',self.scope)
@@ -80,7 +80,7 @@ class ExportDialog(QDialog):
         input_form.addRow('Invalid geometry',self.invalid)
         input_form.addRow(note('Select one or more point, line or polygon layers. With multiple layers, only shared fields of matching type are offered.'))
         cat_form=self.tab('Categorize')
-        self.categories=QListWidget(); self.categories.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.categories=QListWidget(); self.categories.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         cat_form.addRow('Category fields',self.categories)
         moves=QHBoxLayout()
         for label,delta in [('Move up',-1),('Move down',1)]:
@@ -99,7 +99,7 @@ class ExportDialog(QDialog):
         self.attrs.setColumnWidth(0,220)
         dissolve_form.addRow(self.attrs)
         buttons=QHBoxLayout()
-        for label,state in [('Select all',Qt.Checked),('Clear all',Qt.Unchecked)]:
+        for label,state in [('Select all',Qt.CheckState.Checked),('Clear all',Qt.CheckState.Unchecked)]:
             b=QPushButton(label); b.clicked.connect(lambda _,s=state:self.set_attrs(s)); buttons.addWidget(b)
         dissolve_form.addRow(buttons)
         dissolve_form.addRow(note('Category fields are always retained. Mode preserves the most frequent non-empty value. Aggregation is only applied when dissolve is enabled.'))
@@ -154,9 +154,9 @@ class ExportDialog(QDialog):
     def tab(self,label):
         from qgis.PyQt.QtWidgets import QScrollArea
         page=QWidget(); form=QFormLayout(page)
-        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setContentsMargins(12,12,12,12)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QScrollArea.NoFrame); scroll.setWidget(page)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame); scroll.setWidget(page)
         self.tabs.addTab(scroll,label)
         return form
     def fill_layers(self):
@@ -164,14 +164,14 @@ class ExportDialog(QDialog):
         self.layers.blockSignals(True)
         self.layers.clear()
         for layer in QgsProject.instance().mapLayers().values():
-            if isinstance(layer,QgsVectorLayer) and layer.isValid() and layer.geometryType() in (QgsWkbTypes.PointGeometry,QgsWkbTypes.LineGeometry,QgsWkbTypes.PolygonGeometry):
-                it=QListWidgetItem(layer.name()); it.setData(Qt.UserRole,layer.id()); it.setFlags(it.flags()|Qt.ItemIsUserCheckable)
-                it.setCheckState(Qt.Checked if active and layer.id()==active.id() else Qt.Unchecked); self.layers.addItem(it)
-        if self.layers.count() and not self.selected_layers(): self.layers.item(0).setCheckState(Qt.Checked)
+            if isinstance(layer,QgsVectorLayer) and layer.isValid() and layer.geometryType() in (Qgis.GeometryType.Point,Qgis.GeometryType.Line,Qgis.GeometryType.Polygon):
+                it=QListWidgetItem(layer.name()); it.setData(Qt.ItemDataRole.UserRole,layer.id()); it.setFlags(it.flags()|Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Checked if active and layer.id()==active.id() else Qt.CheckState.Unchecked); self.layers.addItem(it)
+        if self.layers.count() and not self.selected_layers(): self.layers.item(0).setCheckState(Qt.CheckState.Checked)
         self.layers.blockSignals(False); self.refresh_fields()
     def selected_layers(self):
-        return [l for i in range(self.layers.count()) if self.layers.item(i).checkState()==Qt.Checked
-                for l in [QgsProject.instance().mapLayer(self.layers.item(i).data(Qt.UserRole))] if l is not None]
+        return [l for i in range(self.layers.count()) if self.layers.item(i).checkState()==Qt.CheckState.Checked
+                for l in [QgsProject.instance().mapLayer(self.layers.item(i).data(Qt.ItemDataRole.UserRole))] if l is not None]
     def refresh_fields(self):
         layers=self.selected_layers()
         old_cat=checked(self.categories); old_attrs=self.attribute_settings(); old_name=self.name.currentText(); old_desc=self.description.currentText()
@@ -183,8 +183,8 @@ class ExportDialog(QDialog):
         self.attrs.setRowCount(0)
         for n in names:
             i=self.attrs.rowCount(); self.attrs.insertRow(i)
-            it=QTableWidgetItem(n); it.setFlags(Qt.ItemIsEnabled|Qt.ItemIsUserCheckable|Qt.ItemIsSelectable)
-            it.setCheckState(Qt.Checked if not old_attrs or n in old_attrs and old_attrs[n][0] else Qt.Unchecked)
+            it=QTableWidgetItem(n); it.setFlags(Qt.ItemFlag.ItemIsEnabled|Qt.ItemFlag.ItemIsUserCheckable|Qt.ItemFlag.ItemIsSelectable)
+            it.setCheckState(Qt.CheckState.Checked if not old_attrs or n in old_attrs and old_attrs[n][0] else Qt.CheckState.Unchecked)
             self.attrs.setItem(i,0,it)
             methods=[m for m in METHODS if m not in ('Sum','Mean') or layers[0].fields().field(n).isNumeric()]
             box=combo(methods); box.setCurrentText(old_attrs.get(n,(True,'Mode'))[1]); self.attrs.setCellWidget(i,1,box)
@@ -198,7 +198,7 @@ class ExportDialog(QDialog):
     def set_attrs(self,state):
         for i in range(self.attrs.rowCount()): self.attrs.item(i,0).setCheckState(state)
     def attribute_settings(self):
-        return {self.attrs.item(i,0).text():(self.attrs.item(i,0).checkState()==Qt.Checked,self.attrs.cellWidget(i,1).currentText()) for i in range(self.attrs.rowCount())}
+        return {self.attrs.item(i,0).text():(self.attrs.item(i,0).checkState()==Qt.CheckState.Checked,self.attrs.cellWidget(i,1).currentText()) for i in range(self.attrs.rowCount())}
     def refresh_controls(self,*args):
         self.hierarchy.setEnabled(self.batch.isChecked()); self.merge_lines.setEnabled(self.dissolve.isChecked())
         self.measure_crs.setEnabled(self.measure.currentIndex()==1)
@@ -254,7 +254,7 @@ class ExportDialog(QDialog):
             names=[self.categories.item(i).text() for i in range(self.categories.count())]
             cats=[n for n in c.get('categories',[]) if n in names]; fill_checks(self.categories,cats+[n for n in names if n not in cats],cats)
             for i in range(self.attrs.rowCount()):
-                n=self.attrs.item(i,0).text(); self.attrs.item(i,0).setCheckState(Qt.Checked if n in c.get('attrs',[]) else Qt.Unchecked)
+                n=self.attrs.item(i,0).text(); self.attrs.item(i,0).setCheckState(Qt.CheckState.Checked if n in c.get('attrs',[]) else Qt.CheckState.Unchecked)
                 self.attrs.cellWidget(i,1).setCurrentText(c.get('aggregation',{}).get(n,'Mode'))
             self.expression.setPlainText(c.get('expression',''))
             self.color=c.get('color',self.color); self.refresh_color()
@@ -266,7 +266,7 @@ class ExportDialog(QDialog):
     def existing_colors(self,layer,cfg):
         renderer=layer.renderer()
         if len(cfg['categories'])==1 and isinstance(renderer,QgsCategorizedSymbolRenderer) and renderer.classAttribute()==cfg['categories'][0]:
-            return {(key_value(cat.value()),):cat.symbol().color().name(QColor.HexArgb) for cat in renderer.categories() if cat.symbol()}
+            return {(key_value(cat.value()),):cat.symbol().color().name(QColor.NameFormat.HexArgb) for cat in renderer.categories() if cat.symbol()}
         return {}
     def apply_source_style(self):
         cfg=self.config()
@@ -297,7 +297,7 @@ class ExportDialog(QDialog):
                 canvas=self.iface.mapCanvas()
                 tr=QgsCoordinateTransform(canvas.mapSettings().destinationCrs(),layer.crs(),context)
                 req.setFilterRect(tr.transformBoundingBox(canvas.extent()))
-                req.setFlags(QgsFeatureRequest.ExactIntersect)
+                req.setFlags(Qgis.FeatureRequestFlag.ExactIntersect)
             result.append(dict(id=layer.id(),name=layer.name(),source=QgsVectorLayerFeatureSource(layer),fields=layer.fields(),crs=layer.crs(),
                                wkb=layer.wkbType(),request=req,selected=selected,count=max(1,layer.featureCount()),colors=self.existing_colors(layer,cfg)))
         return result,context
